@@ -1,8 +1,8 @@
 # Public export candidate manifest
 
-Status: local preparation, pending review and Git authorization. No commit,
-push, freeze, or release is implied for this revision. The earlier private CI
-candidate and its evidence remain separate; no public release is approved.
+Status: reviewed public source for the named `v0.0.1-r1` preview revision.
+Release gates and artifact identities are recorded in RELEASE_STATUS.md.
+Earlier candidate records remain separate and are not silently superseded.
 
 ## Exact scope
 
@@ -41,8 +41,9 @@ guarantee the absence of all secrets; human review is required before push.
 SHA-256 `62c1f51a58f5116c7ee4cd16723847fc4aa92e6937059eb3ddbeb54cceff89f3`.
 
 A NEW independent directory is created without Git metadata. All file bytes
-and SHA-256 values must match source; extra/missing files fail. This provisional
-candidate is bound to working-tree hashes, not an approved commit identity.
+and SHA-256 values must match source; extra/missing files fail. A working-tree
+export is not a release by itself: published revisions are pinned by a tag,
+source commit and the release-specific asset manifest.
 
 ## CI flow
 
@@ -75,11 +76,10 @@ reviewed Windows ZIP completed a separate no-Python/no-repository Windows
 Server 2025 image run with actual MCP search, EOF shutdown and uninstall.
 This evidence remains bound to that exact ZIP, not every later build.
 Hosted CI still does not close that gate.
-RG-2 provenance has an independent audit; this revision adds Windows-only
-runtime conditions, local acceptance records and update policy. Public-release
-sign-off requires a recorded conditions-compliance review for the documented
-official CPython downstream distribution route, not an unsupported assumption
-that an additional individual Microsoft permission must be obtained.
+RG-2 is closed only for the exact Windows release asset identified in
+RELEASE_STATUS.md, following its conditions-compliance and provenance review.
+CI artifacts and rebuilt packages are not automatically covered. Windows-only
+runtime conditions, local acceptance records and update policy remain in force.
 The packaged installer remains Windows x64 local single-user. The Python
 core is also supported on the certified Ubuntu 24.04 under WSL2 and macOS 27.3 hosts
 recorded in PLATFORM_VALIDATION.md. The README lists the candidate's feature

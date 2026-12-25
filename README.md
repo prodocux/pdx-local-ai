@@ -9,7 +9,11 @@ Start with [Agent onboarding](docs/AGENT_ONBOARDING.md) for connection setup,
 recovery, and [platform validation](docs/PLATFORM_VALIDATION.md) for tested
 environments.
 
-## Candidate scope
+The audited preview revision is `v0.0.1-r1` (product version `0.0.1`). See
+[release validation](docs/RELEASE_STATUS.md) for exact assets, checksums and
+gate scope. The prior `v0.0.1` Release is retained unchanged.
+
+## Supported scope
 
 PDX Local AI provides a Python core for local
 document indexing and search, citations, stdio MCP access, and the local task
@@ -101,8 +105,9 @@ Python drives the test harness; hosted Windows CI does NOT close the clean-OS
 RG-1 release gate. The reviewed Windows ZIP completed a separate no-Python,
 no-repository Windows Server 2025 run with actual MCP search, EOF shutdown and
 uninstall. That result belongs to the tested ZIP, not every future build.
-Native dependency provenance/license
-review RG-2 also remains open. Each CI run builds a new candidate.
+RG-2 is closed for the exact Windows release asset described in the
+[release validation record](docs/RELEASE_STATUS.md). Each CI run builds a new
+candidate and does not inherit that release sign-off.
 
 The delivery gate uses the source tests above, the compiled runtime checks,
 the installed-EXE probe, and the package acceptance suite against the exact

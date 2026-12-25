@@ -1,0 +1,2 @@
+# Runtime acceptance binds the authoritative UTF-8/LF terms bytes.
+WINDOWS-RUNTIME-TERMS.txt text eol=lf

@@ -1,10 +1,12 @@
 .github/workflows/ci.yml
 .github/workflows/core-platform.yml
 docs/PLATFORM_VALIDATION.md
+docs/RELEASE_STATUS.md
 requirements-platform-ci.txt
 tests/test_core_platform.py
 tests/test_license_delivery.py
 .gitignore
+.gitattributes
 LICENSE
 MANIFEST.in
 README.md

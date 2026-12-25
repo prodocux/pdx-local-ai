@@ -20,6 +20,13 @@ def test_terms_readable_with_hash():
     assert 'Terms version: 2026-10-14.3' in text
 
 
+def test_authoritative_terms_are_utf8_lf_without_bom():
+    data = terms.terms_path().read_bytes()
+    assert not data.startswith(b'\xef\xbb\xbf')
+    assert b'\r' not in data
+    assert data.decode('utf-8').endswith('\n')
+
+
 def test_install_denied_before_target_or_profile_created(tmp_path):
     source = tmp_path / 'source'
     source.mkdir()
