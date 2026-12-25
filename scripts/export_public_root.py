@@ -25,6 +25,12 @@ PATTERNS = {
 }
 
 
+def scan_texts(text: str) -> tuple[str, ...]:
+    """Return the original text plus a JSON-unescaped copy for path scanning."""
+    unescaped = text.replace("\\\\", "\\")
+    return (text,) if unescaped == text else (text, unescaped)
+
+
 def folded_identity(text: str) -> str:
     """Case/width fold, ignoring separators and invisible formatting characters."""
     text = unicodedata.normalize("NFKC", text).casefold()
@@ -66,7 +72,7 @@ def inventory(root: Path = ROOT, denylist: Path | None = None) -> tuple[list[str
             errors.append(f"Non-text export requires explicit review: {name}")
             continue
         for label, pattern in PATTERNS.items():
-            if pattern.search(text):
+            if any(pattern.search(candidate) for candidate in scan_texts(text)):
                 errors.append(f"{label}: {name}")
         if identities and any(value in folded_identity(text) or value in folded_identity(name)
                               for value in identities):
@@ -112,7 +118,7 @@ def main() -> int:
     if args.destination or args.verify_root:
         target = (args.destination or args.verify_root).resolve()
         if target.is_relative_to(ROOT) or ROOT.is_relative_to(target):
-            raise ValueError("Public root must be separate from incubator")
+            raise ValueError("Public root must be separate from the source directory")
         if any(p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction()) for p in [target, *target.parents]):
             raise ValueError("Public root cannot traverse reparse points")
         if args.destination:

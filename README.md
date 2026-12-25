@@ -1,54 +1,34 @@
 # PDX Local AI
 
-PDX Local AI gives your AI assistant three capabilities on your Windows PC:
-**tasks, documents, and memory**. Connect it over MCP from an assistant such
-as Cursor, Claude, Codex, or Antigravity.
+Local document search, cited evidence, governed memory and human-approved
+tasks for MCP agents. Bring your own agent/model; this service does not bundle
+an inference model.
 
-- **Tasks.** Run a structured job with human approval, bounded steps, and
-  reviewable results. For example, ask your assistant to check a project
-  handoff against a checklist. The assistant proposes the task, waits for
-  your approval, and submits its findings for verification and review.
-- **Documents.** Index folders you select, search their contents, and retrieve
-  matching passages with source citations. For example, ask which decision
-  was recorded in your meeting notes and follow the citation back to the
-  original passage.
-- **Memory.** Keep working notes and reuse approved, published memory in later
-  tasks. For example, an evidence-backed handoff note can be proposed for
-  durable memory. After human approval and publication, a later task can
-  recall the note through its memory tool. Proposals stay out of published
-  recall until they are published.
+Start with [Agent onboarding](docs/AGENT_ONBOARDING.md) for connection setup,
+[Task Harness operations](docs/TASK_HARNESS_OPERATIONS.md) for approval and
+recovery, and [platform validation](docs/PLATFORM_VALIDATION.md) for tested
+environments.
 
-PDX Local AI stores its index, task state, and memory locally. Your connected
-assistant handles the conversation and may send retrieved content to its model
-provider. Choose the folders and content you share with that in mind.
+## Candidate scope
 
-Install the Windows package and follow [Agent onboarding](docs/AGENT_ONBOARDING.md).
-See the [task operations guide](docs/TASK_HARNESS_OPERATIONS.md) for approval,
-review, and memory workflows.
-
-## Download v0.0.1
-
-[Download PDX Local AI for Windows x64](https://github.com/prodocux/pdx-local-ai/releases/download/v0.0.1/pdx-local-ai-windows-x64-v0.0.1.zip).
-
-Review the bundled runtime terms and third-party notices before accepting them
-in the installer or portable EXE.
-
-ZIP SHA-256: `eb206a6fc39d92cb1d487e8c31e27bbcf275bfd85de8bf6eed40ad346acb6954`.
-
-## Release scope
-
-This Windows x64 release runs locally for one Windows user. It covers local
+PDX Local AI provides a Python core for local
 document indexing and search, citations, stdio MCP access, and the local task
 and memory workflows described in [Agent onboarding](docs/AGENT_ONBOARDING.md).
-Linux and macOS deployments, hosted HTTP access, and multi-tenant web hosting
-are outside the supported scope of this delivery.
+The existing packaged delivery is a Windows x64 candidate for one local user.
+That packaging boundary is distinct from Python core portability. The Python
+core, installed from the wheel into an isolated Python 3.12 environment, is
+supported on Windows, Ubuntu 24.04 under WSL2, and macOS 27.3 when SQLite is 3.42.0 or
+newer. Linux and macOS installers are not offered. See
+[platform validation](docs/PLATFORM_VALIDATION.md) for the certified hosts,
+wheel hash, and remaining packaging boundary. Hosted HTTP access and
+multi-tenant web hosting remain outside this delivery's scope.
 
 Workspace-level canonical knowledge (L3), semantic retrieval escalation,
 document expansion and reranking, and long-text continuation are outside this
-release's supported feature set. Runtime modules, schemas, and policy files
+candidate's supported feature set. Runtime modules, schemas, and policy files
 may be present for compatibility or staged development.
 The Farpals adapter is present in the source, but the local MCP service does
-not enable it. The release supports the standalone workflow.
+not enable it. The candidate supports the standalone workflow.
 
 ## Windows bundled runtime terms
 
@@ -64,14 +44,51 @@ licenses. See
 [Windows runtime maintenance](docs/WINDOWS_RUNTIME_MAINTENANCE.md) for update
 responsibility, acceptance limitations and release-owner review requirements.
 
-## Candidate CI
+## License
+
+PDX Local AI's original code is licensed under [Apache-2.0](LICENSE).
+Kernel and Engine retain their Apache-2.0 licenses. Other dependencies and
+bundled runtime components retain their own licenses; see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Windows bundled runtime
+conditions apply to the relevant Windows components and do not relicense
+the Python core or Linux/macOS installations.
+
+## Get started
+
+### Python source quick start
+
+Use Python 3.12 and SQLite 3.42.0 or newer. From this source checkout, create
+a virtual environment and install the package (initial dependency installation
+requires internet access):
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/python -c "import sqlite3; print(sqlite3.sqlite_version)"
+.venv/bin/python -m pdx_local_ai.cli --help
+```
+
+On Windows, use `python -m venv .venv` and replace `.venv/bin/python` with
+`.venv\Scripts\python.exe`. These are source-install instructions, not a
+published wheel download or a prebuilt installer. Check the SQLite version
+before initialization; an older SQLite is rejected by the product.
+
+Run `python -m pdx_local_ai.cli init --profile-dir <new-profile-directory>`
+with that virtual environment's Python, then follow the source registration,
+scan and MCP setup in the onboarding guide. Choose a new profile directory;
+initialization refuses to overwrite an existing profile. When instructions
+below use `pdx-local`, a source installation uses
+`python -m pdx_local_ai.cli` instead. The Python package does not install a
+`pdx-local` console script.
+
+### Windows build and delivery checks
 
 Use Python 3.12.2 x64 for the development/build driver:
 
 ```powershell
 python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.lock
 python -m pip install --no-deps --no-build-isolation -e .
-python -m pytest tests/test_validation.py tests/test_public_delivery_ci.py tests/test_windows_runtime_terms.py -v
+python -m pytest tests/test_validation.py tests/test_public_delivery_ci.py tests/test_windows_runtime_terms.py tests/test_license_delivery.py -v
 python -m PyInstaller pdx-local.spec --noconfirm
 python scripts/package_distribution.py --batch candidate-example
 ```
@@ -80,9 +97,12 @@ The three-job workflow tests source, builds a new CI candidate, then validates
 that exact ZIP by SHA-256. The delivery probe installs to an isolated directory
 and calls the installed EXE, not source code. It verifies MCP search content,
 citation/receipt, EOF shutdown, and uninstall retaining profile data.
-Hosted CI builds and tests a separate package. The published Windows ZIP
-passed the clean Windows and runtime distribution reviews for the SHA-256
-listed above.
+Python drives the test harness; hosted Windows CI does NOT close the clean-OS
+RG-1 release gate. The reviewed Windows ZIP completed a separate no-Python,
+no-repository Windows Server 2025 run with actual MCP search, EOF shutdown and
+uninstall. That result belongs to the tested ZIP, not every future build.
+Native dependency provenance/license
+review RG-2 also remains open. Each CI run builds a new candidate.
 
 The delivery gate uses the source tests above, the compiled runtime checks,
 the installed-EXE probe, and the package acceptance suite against the exact

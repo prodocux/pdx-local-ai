@@ -1,10 +1,37 @@
 # Agent onboarding
 
-This version is a Windows local, single-user core. Every agent connects to the same stdio MCP entry: `pdx-local service`.
+This version is a local, single-user core. The packaged installer is Windows x64. The Python core is also supported on Ubuntu 24.04 under WSL2 and macOS 27.3 when installed from the wheel; see platform validation. Every agent connects to the same stdio MCP entry: `pdx-local service`.
 
 Not in this version: a multi-user website HTTP API, sign-in, web review, and Linux cloud deployment. Those are the next stage. This guide does not restate measurement numbers.
 
 ## 1. Local setup
+
+### Python installation (all tested platforms)
+
+Follow the README's Python source quick start or install the reviewed wheel
+into an isolated Python 3.12 environment. SQLite must be 3.42.0 or newer.
+Use that environment's Python for each command:
+
+```text
+python -m pdx_local_ai.cli init --profile-dir <new-profile-directory> --principal-id local-user
+python -m pdx_local_ai.cli source add <absolute-document-directory> --profile-dir <profile-directory> --principal-id local-user --inherit-read
+python -m pdx_local_ai.cli source scan <returned-root-id> --profile-dir <profile-directory>
+```
+
+Replace placeholders with your own values; `source add` prints the root ID.
+`--inherit-read` deliberately grants the named principal access to new files
+under that source. Omit it for default-deny registration. `init` prints the
+workspace ID; the catalog is `<profile-directory>/catalog.sqlite`.
+
+For an MCP client, set `command` to the virtual environment's **absolute Python
+path**, and begin `args` with `-m`, `pdx_local_ai.cli`, `service`, followed by
+the catalog/workspace/principal arguments shown below. Do not use Python with
+`service` alone; the current preview generator targets the frozen executable.
+On Linux/macOS this replaces the Windows executable in the examples; use the
+client's configuration location for that OS. This is a configuration recipe,
+not a claim that every listed client has been tested natively on every OS.
+
+### Windows packaged installation
 
 The per-user installer places the executable at
 `%LOCALAPPDATA%\Programs\ProDocuX\LocalAI\pdx-local.exe` by default. If you
@@ -117,7 +144,9 @@ from the existing index. Run `source scan` in a terminal to refresh it.
 
 ## 4. Human approval in a terminal
 
-An agent cannot approve its own task. The same Windows user runs:
+An agent cannot approve its own task. The trusted operator runs these commands
+under the same local OS account and against the same profile. For Python
+installations, replace `pdx-local` with `python -m pdx_local_ai.cli`:
 
 ```text
 pdx-local task list --profile-dir <profile>

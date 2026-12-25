@@ -4,6 +4,7 @@ Builds a self-contained distribution zip containing:
 - bin/ (contents of dist/pdx-local, stripped of developer-only metadata)
 - install.ps1
 - uninstall.ps1
+- LICENSE                         (product Apache-2.0; required)
 - THIRD-PARTY-NOTICES.txt          (required; abort if missing)
 - RELEASE_MANIFEST.json
 - SHA-256 integrity checksum file  (<package-name>.sha256)
@@ -129,6 +130,11 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 – intentionally 
         )
         return 1
 
+    license_src = _ROOT / "LICENSE"
+    bundled_license = bin_source / "_internal" / "LICENSE"
+    if not license_src.is_file() or not bundled_license.is_file() or _sha256(license_src) != _sha256(bundled_license):
+        print('[ERROR] Product LICENSE missing or differs from binary bundle; rebuild first.', file=sys.stderr)
+        return 1
     notices_src = _ROOT / "THIRD-PARTY-NOTICES.txt"
     terms_src = _ROOT / 'WINDOWS-RUNTIME-TERMS.txt'
     policy_src = _ROOT / 'docs' / 'WINDOWS_RUNTIME_MAINTENANCE.md'
@@ -220,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 – intentionally 
         shutil.copy2(_ROOT / "scripts" / "uninstall.ps1", stage_dir / "uninstall.ps1")
 
         # ── 4. Copy THIRD-PARTY-NOTICES.txt ──────────────────────────────────
+        shutil.copy2(license_src, stage_dir / "LICENSE")
         shutil.copy2(notices_src, stage_dir / "THIRD-PARTY-NOTICES.txt")
         shutil.copy2(terms_src, stage_dir / 'WINDOWS-RUNTIME-TERMS.txt')
         shutil.copy2(policy_src, stage_dir / 'WINDOWS_RUNTIME_MAINTENANCE.md')

@@ -8,7 +8,7 @@ import zipfile
 import pytest
 
 from scripts.ci_delivery_probe import verify_package
-from scripts.export_public_root import folded_identity, inventory
+from scripts.export_public_root import folded_identity, inventory, scan_texts
 from scripts.package_distribution import main as package_main
 
 
@@ -54,6 +54,42 @@ def test_export_rejects_private_paths(tmp_path):
     (tmp_path / "public-export.allowlist").write_text("dist/private.zip\n", encoding="utf-8")
     _, errors = inventory(tmp_path)
     assert any("Forbidden" in error for error in errors)
+
+
+def _drive_path(drive: str, parts: list[str], sep: str) -> str:
+    return drive + ":" + sep + sep.join(parts)
+
+
+@pytest.mark.parametrize("payload", [
+    _drive_path("C", ["Users", "me", "AppData", "catalog.sqlite"], "\\"),
+    _drive_path("C", ["Users", "me", "AppData", "catalog.sqlite"], "\\\\"),
+    _drive_path("C", ["Users", "me", "AppData", "catalog.sqlite"], "/"),
+    _drive_path("D", ["ProDocuX", "example-repo", "sub"], "\\"),
+    _drive_path("D", ["ProDocuX", "example-repo", "sub"], "\\\\"),
+    _drive_path("D", ["ProDocuX", "example-repo", "sub"], "/"),
+])
+def test_export_rejects_developer_paths(tmp_path, payload):
+    (tmp_path / "public-export.allowlist").write_text("public.txt\n", encoding="utf-8")
+    (tmp_path / "public.txt").write_text(payload, encoding="utf-8")
+    _, errors = inventory(tmp_path)
+    assert any("developer_path" in error for error in errors)
+
+
+@pytest.mark.parametrize("payload", [
+    _drive_path("C", ["Users", "example", "AppData", "catalog.sqlite"], "\\"),
+    _drive_path("C", ["Users", "example", "AppData", "catalog.sqlite"], "\\\\"),
+    "C:/Example/Profile/catalog.sqlite",
+])
+def test_export_allows_example_paths(tmp_path, payload):
+    (tmp_path / "public-export.allowlist").write_text("public.txt\n", encoding="utf-8")
+    (tmp_path / "public.txt").write_text(payload, encoding="utf-8")
+    _, errors = inventory(tmp_path)
+    assert errors == []
+
+
+def test_scan_texts_unescapes_json_backslashes():
+    raw = _drive_path("C", ["Users", "me", "catalog.sqlite"], "\\\\")
+    assert scan_texts(raw) == (raw, _drive_path("C", ["Users", "me", "catalog.sqlite"], "\\"))
 
 
 def test_packager_rejects_path_like_batch_before_writes(tmp_path):

@@ -5,11 +5,11 @@
   "distributions": [
     {
       "project": "prodocux",
-      "version": "0.3.0rc13",
-      "filename": "prodocux-0.3.0rc13-py3-none-any.whl",
-      "project_release_url": "https://pypi.org/project/prodocux/0.3.0rc13/#files",
-      "sha256": "900e88664917384d856ab368321cd3b274431aba4acb377c7d3db8c186d4454e",
-      "size_bytes": 289336
+      "version": "0.3.0rc14",
+      "filename": "prodocux-0.3.0rc14-py3-none-any.whl",
+      "project_release_url": "https://pypi.org/project/prodocux/0.3.0rc14/#files",
+      "sha256": "196003c9243836f38b7488ba29b9c10858bacc5f96029c6cf9efb89fa1f747d9",
+      "size_bytes": 297099
     },
     {
       "project": "pdx-artifact-engine",
@@ -122,6 +122,12 @@
       "module": "prodocux_kernel.archive_intake.negotiation",
       "names": [
         "Negotiation"
+      ]
+    },
+    {
+      "module": "prodocux_kernel.archive_intake.process_guard",
+      "names": [
+        "qualify_worker_runtime"
       ]
     },
     {
@@ -271,6 +277,12 @@
         "module": "prodocux_kernel.archive_intake.negotiation",
         "names": [
           "Negotiation"
+        ]
+      },
+      {
+        "module": "prodocux_kernel.archive_intake.process_guard",
+        "names": [
+          "qualify_worker_runtime"
         ]
       },
       {

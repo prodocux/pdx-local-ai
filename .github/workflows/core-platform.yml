@@ -1,0 +1,37 @@
+name: Native core platform diagnostics
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.12.2'
+      # Source diagnostics only. No release artifact is built by this workflow.
+      # Platform wheel hashes are not supplied by the Windows-only build lock.
+      - name: Install pinned diagnostic dependencies
+        run: python -m pip install --only-binary=:all: -r requirements-platform-ci.txt
+      - name: Install source and record environment
+        run: |
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m pip check
+          python -m pip freeze
+          python -c "import platform,sqlite3; print(platform.platform(), platform.machine(), sqlite3.sqlite_version)"
+      - name: Native document and MCP diagnostics (no skips)
+        run: python -m pytest tests/test_core_platform.py tests/test_validation.py tests/test_license_delivery.py -v --junitxml=platform-results.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: platform-${{ matrix.os }}
+          path: platform-results.xml

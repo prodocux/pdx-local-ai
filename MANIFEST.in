@@ -1,0 +1,5 @@
+include LICENSE
+include THIRD-PARTY-NOTICES.txt
+include WINDOWS-RUNTIME-TERMS.txt
+include README.md
+recursive-include src/pdx_local_ai/resources *.sql *.json

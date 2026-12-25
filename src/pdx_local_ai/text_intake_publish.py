@@ -10,6 +10,7 @@ version, staging row, marker, or pointer change.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import uuid
 from collections.abc import Callable
@@ -197,6 +198,11 @@ def _write(
 
 
 def _require_current_source(snapshot: ControlledSnapshot) -> None:
+    if os.name != "nt":
+        from .posix_fs import require_current_source
+
+        require_current_source(snapshot)
+        return
     kernel32 = _kernel32()
     handle = _try_open_info(kernel32, snapshot.final_path)
     if handle is None:
@@ -287,7 +293,8 @@ def _insert_source(
         "INSERT INTO source_version VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             source_id, workspace_id, source_root_id, file_id, snapshot.source_sha256, snapshot.size,
-            snapshot.mtime_ns - _FILETIME_TO_UNIX_NS, snapshot.volume_serial, snapshot.file_index,
+            snapshot.mtime_ns if os.name != "nt" else snapshot.mtime_ns - _FILETIME_TO_UNIX_NS,
+            snapshot.volume_serial, snapshot.file_index,
             status, disposition, remainder,
             json.dumps(disclosure, ensure_ascii=False, sort_keys=True, separators=(",", ":")), now,
         ),

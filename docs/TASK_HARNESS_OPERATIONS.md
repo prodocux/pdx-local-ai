@@ -1,6 +1,6 @@
 # pdx-local-ai Task Harness: Operations Guide (candidate)
 
-This guide applies to the Windows local candidate.
+This guide applies to the local candidate. The packaged installer is Windows x64. The Python core task harness is also supported on the certified Ubuntu 24.04 under WSL2 and macOS 27.3 hosts.
 This guide describes what the implementation does today; it makes no model-quality claims.
 
 ## 1. What it is
@@ -31,8 +31,8 @@ the host grants the capability.
   "mcpServers": {
     "pdx-local-ai": {
       "command": "C:/Example/LocalAI/pdx-local.exe",
-      "args": ["service", "--catalog-path", "C:\\Users\\me\\AppData\\Local\\pdx-local-ai\\catalog.sqlite",
-               "--workspace-id", "<workspace uuid>", "--principal-id", "me"]
+      "args": ["service", "--catalog-path", "C:/Example/Profile/catalog.sqlite",
+               "--workspace-id", "<workspace uuid>", "--principal-id", "local-user"]
     }
   }
 }
@@ -121,5 +121,7 @@ structured-output benefit. What it provides for a *separate* local engine:
 ## 9. Known limits
 
 Synthetic-corpus measurements only; one active task per workspace; the multihop first hop is the declared
-entity; memory proposals are single-scope; the CLI cannot create task databases; Windows clean-OS verification of
-the new package is not done.
+entity; memory proposals are single-scope; the CLI cannot create task databases. This candidate completed
+Windows clean-OS verification on a no-Python, no-repository Windows Server image.
+That verification is bound to the tested Windows ZIP; it does not cover every
+future package. Hosted CI cannot substitute for that clean-OS verification.

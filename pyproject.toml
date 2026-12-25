@@ -1,13 +1,15 @@
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pdx-local-ai"
 version = "0.0.1"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.txt", "WINDOWS-RUNTIME-TERMS.txt"]
 dependencies = [
-  "prodocux==0.3.0rc13",
+  "prodocux==0.3.0rc14",
   "pdx-artifact-engine==0.3.0a13",
   "jsonschema>=4.22",
 ]

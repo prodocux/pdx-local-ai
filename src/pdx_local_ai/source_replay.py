@@ -72,7 +72,8 @@ def resolve(catalog, citation_id, *, workspace_id, principal_id, root_id, candid
         if row is None:
             raise ValueError("citation unavailable")
         root = Path(row["canonical_path"])
-        path = root / row["relative_path"]
+        from .validation import path_under_root
+        path = path_under_root(root, str(row["relative_path"]))
         payload, _, digest = catalog._read_stable(root, path)
         if digest != row["source_sha256"]:
             raise ValueError("stale source")

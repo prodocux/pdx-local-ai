@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import select
+import signal
 import sys
 import time
 import uuid
@@ -32,6 +34,11 @@ class McpStdioTransport:
         self.stdout = stdout or sys.stdout
         self.stderr = stderr or sys.stderr
         self._initialized = False
+        self._stop_requested = False
+
+    def request_stop(self) -> None:
+        """Ask the transport loop to leave so the host can shut down cleanly."""
+        self._stop_requested = True
 
     def log(self, message: str) -> None:
         """Write diagnostics exclusively to stderr."""
@@ -216,11 +223,43 @@ class McpStdioTransport:
             self.stdout.flush()
 
     def run(self) -> None:
-        """Run transport loop reading from stdin until EOF."""
+        """Run transport loop reading from stdin until EOF or a stop request."""
         self.log("Starting MCP stdio transport loop")
-        for line in self.stdin:
-            self.process_line(line)
-        self.log("MCP stdio transport loop finished (EOF)")
+        if sys.platform == "win32":
+            for line in self.stdin:
+                if self._stop_requested:
+                    break
+                self.process_line(line)
+        else:
+            fd = self.stdin.fileno()
+            encoding = self.stdin.encoding or "utf-8"
+            pending = b""
+            while not self._stop_requested:
+                newline = pending.find(b"\n")
+                if newline >= 0:
+                    raw, pending = pending[:newline], pending[newline + 1 :]
+                    if raw.endswith(b"\r"):
+                        raw = raw[:-1]
+                    self.process_line(raw.decode(encoding))
+                    continue
+                try:
+                    ready, _, _ = select.select([fd], [], [], 0.2)
+                except InterruptedError:
+                    continue
+                if self._stop_requested:
+                    break
+                if not ready:
+                    continue
+                chunk = os.read(fd, 65536)
+                if chunk == b"":
+                    if pending:
+                        self.process_line(pending.decode(encoding))
+                    break
+                pending += chunk
+        if self._stop_requested:
+            self.log("MCP stdio transport loop finished (signal)")
+        else:
+            self.log("MCP stdio transport loop finished (EOF)")
 
 
 def resolve_trusted_security_context(
@@ -409,6 +448,12 @@ def run_stdio_server(
     handler = McpServerHandler(service=service, security_context=security_context,
                                task_service_factory=_task_service_factory)
     transport = McpStdioTransport(handler=handler)
+    if sys.platform != "win32":
+        def _request_stop(signum: int, frame: Any) -> None:
+            transport.request_stop()
+
+        signal.signal(signal.SIGTERM, _request_stop)
+        signal.signal(signal.SIGINT, _request_stop)
 
     # 2. Register scheduled refresh roots into periodic scanner from trusted configuration
     if service.scanner is not None and scheduled_refresh_roots:

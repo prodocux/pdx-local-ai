@@ -18,6 +18,7 @@ packages = [
 
 hiddenimports = []
 datas = []
+datas += [('LICENSE', '.')]
 
 for pkg in packages:
     try:

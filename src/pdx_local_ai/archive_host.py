@@ -1,7 +1,8 @@
 """In-process archive intake. Qualified execution stays on a Windows CPython host.
 
-Packaged executables and missing opt-in fail closed. This module does not
-start Kernel HTTP and does not read archive environment variables.
+Packaged executables fail closed unless the host has configured a verified
+external CPython runtime. The frozen executable is not the worker. This module
+does not start Kernel HTTP and does not read archive environment variables.
 """
 
 from __future__ import annotations
@@ -96,13 +97,65 @@ def _gate_time(now: int, binding: dict, width: int) -> int | None:
     return gate_now
 
 
-def qualification(*, enabled: bool, database) -> str:
+_RUNTIME_FILE = "pdx-local-worker-runtime.json"
+
+
+def _qualified_runtime(worker_runtime_root):
+    """Return the absolute runtime directory, or None when it cannot be used."""
+    if worker_runtime_root is None:
+        return None
+    from prodocux_kernel.archive_intake.decoders import ArchiveError
+    from prodocux_kernel.archive_intake.process_guard import qualify_worker_runtime
+
+    try:
+        python, _package, _site = qualify_worker_runtime(worker_runtime_root)
+    except ArchiveError:
+        return None
+    resolved = Path(python).resolve()
+    if getattr(sys, "frozen", False) and resolved == Path(sys.executable).resolve():
+        return None
+    return resolved.parent
+
+
+def qualification(*, enabled: bool, database, worker_runtime_root=None) -> str:
     """Return eligible only for an explicit Windows CPython host with a database."""
-    if not enabled or database is None:
+    if not enabled or database is None or os.name != "nt":
         return "PROFILE_UNQUALIFIED"
-    if getattr(sys, "frozen", False) or os.name != "nt":
+    if getattr(sys, "frozen", False) and _qualified_runtime(worker_runtime_root) is None:
         return "PROFILE_UNQUALIFIED"
     return "eligible"
+
+
+def _runtime_file(catalog) -> Path:
+    return Path(catalog.database).with_name(_RUNTIME_FILE)
+
+
+def set_worker_runtime(catalog, runtime_root) -> None:
+    """Record a host-owned worker runtime. An unverified path is not stored."""
+    path = _runtime_file(catalog)
+    if runtime_root is None:
+        if path.is_file():
+            path.unlink()
+        return
+    resolved = _qualified_runtime(runtime_root)
+    if resolved is None:
+        raise ValueError("worker runtime is unqualified")
+    path.write_text(
+        json.dumps({"runtime_root": str(resolved)}, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
+def host_worker_runtime(catalog):
+    """Read and re-verify the host runtime. A missing or altered record stays unset."""
+    path = _runtime_file(catalog)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    if set(data) != {"runtime_root"} or not isinstance(data.get("runtime_root"), str):
+        return None
+    return _qualified_runtime(data["runtime_root"])
 
 
 def index_archive(
@@ -117,9 +170,13 @@ def index_archive(
     replay: bool = False,
     claimed_source_sha256: str | None = None,
     account: dict[str, int] | None = None,
+    worker_runtime_root=None,
 ):
-    """List and read an opted-in archive. Default and frozen hosts publish nothing."""
-    status = qualification(enabled=enabled, database=database)
+    """List and read an opted-in archive. Default and unverified frozen hosts publish nothing."""
+    runtime = _qualified_runtime(worker_runtime_root) if getattr(sys, "frozen", False) else None
+    status = qualification(
+        enabled=enabled, database=database, worker_runtime_root=worker_runtime_root,
+    )
     native = _NATIVE.get(Path(filename).suffix.lower())
     if status != "eligible":
         return _closed("PROFILE_UNQUALIFIED", native or profile_for(filename))
@@ -140,7 +197,9 @@ def index_archive(
     from .kernel_adapter import KernelAdapter
 
     sources = ArchiveSources(database, ttl_ms=900_000)
-    negotiation = Negotiation(sources, isolated_zip_read=True)
+    negotiation = Negotiation(
+        sources, isolated_zip_read=True, worker_runtime_root=None if runtime is None else str(runtime),
+    )
     owner = Identity("pdx-local-ai", "local", "indexer")
     adapter = KernelAdapter(
         engine_database=Path(database).with_suffix(".member-engine.sqlite3"),
@@ -904,7 +963,8 @@ def consume_opted_in_archives(catalog, root_row, seen: set | None = None) -> Non
             path = current_path / name
             if profile_for(name) is None and Path(name).suffix.lower() not in _NATIVE:
                 continue
-            relative = str(path.relative_to(root)).replace("/", "\\")
+            from .validation import catalog_relative_path
+            relative = catalog_relative_path(path, root)
             try:
                 validate_relative_path(relative)
                 if catalog._is_reparse(path):
@@ -917,7 +977,10 @@ def consume_opted_in_archives(catalog, root_row, seen: set | None = None) -> Non
             except (ContractError, SourceChanged, OSError) as exc:
                 records.append({"relative_path": relative, "disposition": "INTEGRITY_FAILED", "omissions": [str(exc)]})
                 continue
-            result = index_archive(name, payload, enabled=True, database=database)
+            result = index_archive(
+                name, payload, enabled=True, database=database,
+                worker_runtime_root=host_worker_runtime(catalog),
+            )
             records.append({
                 "relative_path": relative,
                 "disposition": result["disposition"],

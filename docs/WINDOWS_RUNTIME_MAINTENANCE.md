@@ -3,8 +3,9 @@
 The first Windows release retains application-local runtime DLLs. No global
 Python or administrator-level VC++ runtime installation is required by design.
 Linux/macOS builds do not apply the Windows runtime acceptance gate; their own
-native dependencies still require independent provenance, license and platform
-verification. This document is not evidence of Linux/macOS readiness.
+native dependencies still require independent provenance and license review.
+Python core platform support is recorded in PLATFORM_VALIDATION.md. This
+document is not that evidence.
 
 ## Acceptance policy
 

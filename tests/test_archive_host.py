@@ -4,6 +4,7 @@ import os
 import sys
 import tarfile
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
 
 from pdx_local_ai.archive_host import index_archive
@@ -33,6 +34,128 @@ def test_frozen_executable_publishes_nothing(tmp_path, monkeypatch) -> None:
     frozen = index_archive("owned.zip", _zip(), enabled=True, database=tmp_path / "archive.sqlite")
     assert frozen["disposition"] == "PROFILE_UNQUALIFIED"
     assert frozen["members"] == []
+
+
+def test_frozen_host_ignores_kernel_archive_environment(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("PRODOCUX_ARCHIVE_WORKER_RUNTIME_ROOT", str(tmp_path))
+    result = index_archive("owned.zip", _zip(), enabled=True, database=tmp_path / "archive.sqlite")
+    assert result["disposition"] == "PROFILE_UNQUALIFIED"
+    assert result["members"] == []
+
+
+def test_frozen_host_rejects_an_unverified_runtime(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    database = tmp_path / "archive.sqlite"
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    embed = tmp_path / "embed"
+    embed.mkdir()
+    (embed / "python312._pth").write_text("import site\n", encoding="utf-8")
+    for runtime in ("runtime", empty, embed):
+        result = index_archive(
+            "owned.zip", _zip(), enabled=True, database=database, worker_runtime_root=runtime,
+        )
+        assert result["disposition"] == "PROFILE_UNQUALIFIED"
+        assert result["members"] == []
+
+
+def test_frozen_executable_is_not_the_worker(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+
+    def fake_qualify(root=None):
+        return Path(sys.executable), Path("package"), Path("site")
+
+    monkeypatch.setattr(
+        "prodocux_kernel.archive_intake.process_guard.qualify_worker_runtime", fake_qualify,
+    )
+    result = index_archive(
+        "owned.zip", _zip(), enabled=True, database=tmp_path / "archive.sqlite",
+        worker_runtime_root=Path(sys.executable).parent,
+    )
+    assert result["disposition"] == "PROFILE_UNQUALIFIED"
+    assert result["members"] == []
+
+
+def test_frozen_host_passes_a_verified_runtime_to_negotiation(tmp_path, monkeypatch) -> None:
+    # Import before patching so Negotiation keeps the real qualify callable.
+    import prodocux_kernel.archive_intake.negotiation  # noqa: F401
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    runtime = (tmp_path / "runtime").resolve()
+    runtime.mkdir()
+    seen = {}
+
+    def fake_qualify(root=None):
+        assert Path(root) == runtime
+        return runtime / "python.exe", runtime / "pkg", runtime / "site"
+
+    class FakeNegotiation:
+        def __init__(self, sources, *, isolated_zip_read=False, worker_runtime_root=None):
+            seen["isolated"] = isolated_zip_read
+            seen["root"] = worker_runtime_root
+            self.revision = "rev"
+
+    monkeypatch.setattr(
+        "prodocux_kernel.archive_intake.process_guard.qualify_worker_runtime", fake_qualify,
+    )
+    monkeypatch.setattr("prodocux_kernel.archive_intake.negotiation.Negotiation", FakeNegotiation)
+    monkeypatch.setattr(
+        "pdx_local_ai.archive_host._read_tree",
+        lambda *args, **kwargs: {"disposition": "complete", "members": [], "searchable": False},
+    )
+    result = index_archive(
+        "owned.zip", _zip(), enabled=True, database=tmp_path / "archive.sqlite",
+        worker_runtime_root=runtime,
+    )
+    assert result["disposition"] == "complete"
+    assert seen == {"isolated": True, "root": str(runtime)}
+
+
+def test_host_runtime_record_rejects_unverified_paths(tmp_path) -> None:
+    from pdx_local_ai.archive_host import host_worker_runtime, set_worker_runtime
+
+    class Catalog:
+        database = tmp_path / "catalog.sqlite"
+
+    embed = tmp_path / "embed"
+    embed.mkdir()
+    (embed / "python312._pth").write_text("import site\n", encoding="utf-8")
+    for runtime in ("runtime", tmp_path / "missing", embed):
+        try:
+            set_worker_runtime(Catalog(), runtime)
+        except ValueError as error:
+            assert str(error) == "worker runtime is unqualified"
+        else:
+            raise AssertionError(runtime)
+    assert host_worker_runtime(Catalog()) is None
+    assert not (tmp_path / "pdx-local-worker-runtime.json").exists()
+
+
+def test_host_runtime_record_stores_only_a_verified_directory(tmp_path, monkeypatch) -> None:
+    from pdx_local_ai.archive_host import host_worker_runtime, set_worker_runtime
+
+    runtime = (tmp_path / "runtime").resolve()
+    runtime.mkdir()
+
+    def fake_qualify(root=None):
+        assert Path(root) == runtime
+        return runtime / "python.exe", runtime / "pkg", runtime / "site"
+
+    monkeypatch.setattr(
+        "prodocux_kernel.archive_intake.process_guard.qualify_worker_runtime", fake_qualify,
+    )
+
+    class Catalog:
+        database = tmp_path / "catalog.sqlite"
+
+    set_worker_runtime(Catalog(), runtime)
+    assert host_worker_runtime(Catalog()) == runtime
+    record = tmp_path / "pdx-local-worker-runtime.json"
+    record.write_text('{"extra": 1, "runtime_root": "relative"}\n', encoding="utf-8")
+    assert host_worker_runtime(Catalog()) is None
+    set_worker_runtime(Catalog(), None)
+    assert not record.exists()
 
 
 def test_non_windows_publishes_nothing(tmp_path, monkeypatch) -> None:

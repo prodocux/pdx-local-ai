@@ -26,6 +26,8 @@ class CrossProcessMaintenanceLock:
     """True cross-process exclusive lock using OS-level file handle reservation.
 
     On Windows, uses CreateFileW with share_mode=0 (exclusive lock).
+    On POSIX, uses flock() on a persistent lock file. The lock file is not
+    unlinked on release, so waiters stay bound to the same inode.
     Any other process attempting to acquire will fail immediately or wait.
     Process crash automatically releases the kernel file handle.
     """
@@ -59,13 +61,18 @@ class CrossProcessMaintenanceLock:
                     return True
             else:
                 import fcntl
+                fd = None
                 try:
                     fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     self._fd = fd
                     return True
                 except (BlockingIOError, OSError):
-                    pass
+                    if fd is not None:
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
             time.sleep(0.05)
         return False
 
@@ -85,10 +92,6 @@ class CrossProcessMaintenanceLock:
             except Exception:
                 pass
             self._fd = None
-            try:
-                self.lock_path.unlink(missing_ok=True)
-            except Exception:
-                pass
 
     @staticmethod
     def is_locked(lock_file_path: str | Path) -> bool:

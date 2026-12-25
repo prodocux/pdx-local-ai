@@ -1,5 +1,12 @@
 .github/workflows/ci.yml
+.github/workflows/core-platform.yml
+docs/PLATFORM_VALIDATION.md
+requirements-platform-ci.txt
+tests/test_core_platform.py
+tests/test_license_delivery.py
 .gitignore
+LICENSE
+MANIFEST.in
 README.md
 THIRD-PARTY-NOTICES.txt
 docs/ARCHITECTURE.md
@@ -117,6 +124,7 @@ src/pdx_local_ai/text_continuation_runtime.py
 src/pdx_local_ai/text_continuation_shape.py
 src/pdx_local_ai/text_intake_decode.py
 src/pdx_local_ai/text_intake_publish.py
+src/pdx_local_ai/posix_fs.py
 src/pdx_local_ai/text_intake_route.py
 src/pdx_local_ai/text_intake_shape.py
 src/pdx_local_ai/validation.py

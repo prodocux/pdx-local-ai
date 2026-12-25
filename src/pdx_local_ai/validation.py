@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import ntpath
+import os
+import posixpath
 import re
 import unicodedata
 from pathlib import Path, PureWindowsPath
@@ -30,6 +32,38 @@ BUDGET_STOP_FIELDS = {
 
 
 def validate_source_root_path(value: str) -> None:
+    if os.name == "nt":
+        _validate_windows_source_root(value)
+        return
+    _validate_posix_source_root(value)
+
+
+def validate_relative_path(value: str) -> None:
+    if os.name == "nt":
+        _validate_windows_relative_path(value)
+        return
+    _validate_posix_relative_path(value)
+
+
+def catalog_relative_path(path: Path, root: Path) -> str:
+    """Return the catalog form of a path discovered under ``root``."""
+    relative = path.relative_to(root)
+    value = str(relative).replace("/", "\\") if os.name == "nt" else relative.as_posix()
+    validate_relative_path(value)
+    return value
+
+
+def path_under_root(root: Path, relative: str) -> Path:
+    """Join a stored relative path using the current platform separator."""
+    validate_relative_path(relative)
+    if os.name == "nt":
+        parts = PureWindowsPath(relative.replace("/", "\\")).parts
+    else:
+        parts = tuple(relative.split("/"))
+    return root.joinpath(*parts)
+
+
+def _validate_windows_source_root(value: str) -> None:
     if not value or "\x00" in value or "/" in value:
         raise ContractError("source root contains an invalid character")
     if value.startswith("\\") or not re.match(r"^[A-Za-z]:\\", value):
@@ -43,7 +77,19 @@ def validate_source_root_path(value: str) -> None:
             raise ContractError("source root contains a DOS device component")
 
 
-def validate_relative_path(value: str) -> None:
+def _validate_posix_source_root(value: str) -> None:
+    if not value or "\x00" in value:
+        raise ContractError("source root contains an invalid character")
+    if not value.startswith("/") or value.startswith("//"):
+        raise ContractError("source root must be an absolute local path")
+    if posixpath.normpath(value) != value:
+        raise ContractError("source root must be canonical")
+    for component in value.split("/")[1:]:
+        if component in {"", ".", ".."}:
+            raise ContractError("source root contains a noncanonical component")
+
+
+def _validate_windows_relative_path(value: str) -> None:
     if not value or "\x00" in value or ":" in value:
         raise ContractError("relative path is empty, contains NUL, or contains ADS")
     normalized = value.replace("/", "\\")
@@ -51,6 +97,15 @@ def validate_relative_path(value: str) -> None:
         raise ContractError("path is not relative")
     path = PureWindowsPath(normalized)
     if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+        raise ContractError("relative path contains traversal")
+
+
+def _validate_posix_relative_path(value: str) -> None:
+    if not value or "\x00" in value:
+        raise ContractError("relative path is empty or contains NUL")
+    if value.startswith("/"):
+        raise ContractError("path is not relative")
+    if any(part in {"", ".", ".."} for part in value.split("/")):
         raise ContractError("relative path contains traversal")
 
 

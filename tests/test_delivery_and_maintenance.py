@@ -236,6 +236,68 @@ sys.exit(0 if success else 42)
         proc2 = subprocess.run([sys.executable, "-c", code])
         self.assertEqual(proc2.returncode, 0)
 
+    def test_05b_posix_lock_keeps_inode_and_closes_failed_fds(self) -> None:
+        """POSIX release must keep the lock file, and failed flocks must close fds."""
+        if os.name == "nt":
+            lock_path = self.test_root / "windows_maintenance.lock"
+            holder = CrossProcessMaintenanceLock(lock_path)
+            self.assertTrue(holder.acquire(timeout_sec=2.0))
+            waiter = CrossProcessMaintenanceLock(lock_path)
+            self.assertFalse(waiter.acquire(timeout_sec=0.2))
+            holder.release()
+            self.assertTrue(waiter.acquire(timeout_sec=2.0))
+            waiter.release()
+            return
+
+        lock_path = self.test_root / "posix_maintenance.lock"
+        holder = CrossProcessMaintenanceLock(lock_path)
+        self.assertTrue(holder.acquire(timeout_sec=2.0))
+        inode = lock_path.stat().st_ino
+        failed = CrossProcessMaintenanceLock(lock_path)
+        fd_dir = Path("/dev/fd") if Path("/dev/fd").exists() else Path("/proc/self/fd")
+        before = len(list(fd_dir.iterdir()))
+        for _ in range(40):
+            self.assertFalse(failed.acquire(timeout_sec=0.05))
+        after = len(list(fd_dir.iterdir()))
+        self.assertLessEqual(after, before + 2)
+        holder.release()
+        self.assertTrue(lock_path.exists())
+        self.assertEqual(lock_path.stat().st_ino, inode)
+
+        waiter_ready = self.test_root / "waiter.ready"
+        waiter_held = self.test_root / "waiter.held"
+        waiter_code = f"""
+import sys, time
+from pathlib import Path
+sys.path.insert(0, r"{_SRC}")
+from pdx_local_ai.maintenance_lock import CrossProcessMaintenanceLock
+lock = CrossProcessMaintenanceLock(r"{lock_path}")
+Path(r"{waiter_ready}").write_text("ready", encoding="utf-8")
+assert lock.acquire(5), "waiter failed"
+Path(r"{waiter_held}").write_text("held", encoding="utf-8")
+time.sleep(1.5)
+lock.release()
+"""
+        holder = CrossProcessMaintenanceLock(lock_path)
+        self.assertTrue(holder.acquire(timeout_sec=2.0))
+        waiter = subprocess.Popen([sys.executable, "-c", waiter_code])
+        deadline = time.time() + 3
+        while time.time() < deadline and not waiter_ready.exists():
+            time.sleep(0.05)
+        self.assertTrue(waiter_ready.exists())
+        time.sleep(0.2)
+        holder.release()
+        deadline = time.time() + 3
+        while time.time() < deadline and not waiter_held.exists():
+            time.sleep(0.05)
+        self.assertTrue(waiter_held.exists())
+        contender = CrossProcessMaintenanceLock(lock_path)
+        self.assertFalse(contender.acquire(timeout_sec=0.3))
+        waiter.wait(timeout=5)
+        self.assertEqual(waiter.returncode, 0)
+        self.assertTrue(contender.acquire(timeout_sec=2.0))
+        contender.release()
+
     def test_06_sqlite_consistent_backup_and_restore(self) -> None:
         """Requirement: Backup uses sqlite3.Connection.backup() and performs integrity verification."""
         db_path = self.test_root / "backup_src.sqlite"

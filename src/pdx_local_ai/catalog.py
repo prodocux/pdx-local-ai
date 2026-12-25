@@ -34,6 +34,7 @@ from .validation import (
     ContractError,
     validate_citation_against_block,
     validate_retrieval_receipt,
+    catalog_relative_path,
     validate_relative_path,
     validate_source_root_path,
     validate_text_citation_against_block,
@@ -666,7 +667,7 @@ class Catalog:
         counts = {"indexed": 0, "unchanged": 0, "stale": 0, "failed": 0, "missing": 0}
         csv_paths: list[Path] = []
         for path in self._enumerate_routed(root):
-            relative = str(path.relative_to(root)).replace("/", "\\")
+            relative = catalog_relative_path(path, root)
             if on_file_event:
                 on_file_event(relative, None, "processing", "scan", None)
             try:
@@ -720,7 +721,7 @@ class Catalog:
                 if on_file_event:
                     on_file_event(relative, f_rec_id, "succeeded", "intake", None)
         discovered_relatives = {
-            str(path.relative_to(root)).replace("/", "\\") for path in (*discovered, *csv_paths)
+            catalog_relative_path(path, root) for path in (*discovered, *csv_paths)
         }
         for path in discovered:
             self._index_kernel_file(
@@ -760,7 +761,7 @@ class Catalog:
         on_file_event: Callable[[str, str | None, str, str, str | None], None] | None = None,
     ) -> None:
         """Existing Kernel extraction path. Callers run the denylist before CSV reaches here."""
-        relative = str(path.relative_to(root)).replace("/", "\\")
+        relative = catalog_relative_path(path, root)
         validate_relative_path(relative)
         info = os.stat(path, follow_symlinks=False)
         volume, identity = self._identity(info)

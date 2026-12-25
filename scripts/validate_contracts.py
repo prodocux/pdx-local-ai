@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import ntpath
+import posixpath
 import re
 import sys
 import unicodedata
@@ -41,6 +42,10 @@ def _safe_relative_path(value: str) -> bool:
 
 
 def _safe_source_root(value: str) -> bool:
+    return _safe_windows_source_root(value) or _safe_posix_source_root(value)
+
+
+def _safe_windows_source_root(value: str) -> bool:
     if not value or "\x00" in value or "/" in value:
         return False
     if value.startswith("\\") or not re.match(r"^[A-Za-z]:\\", value):
@@ -56,12 +61,22 @@ def _safe_source_root(value: str) -> bool:
     return True
 
 
+def _safe_posix_source_root(value: str) -> bool:
+    if not value or "\x00" in value or "\\" in value:
+        return False
+    if not value.startswith("/") or value.startswith("//"):
+        return False
+    if posixpath.normpath(value) != value:
+        return False
+    return all(component not in {"", ".", ".."} for component in value.split("/")[1:])
+
+
 def semantic_errors(schema_version: str, value: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if schema_version == "pdx_local_source_root_v1" and not _safe_source_root(
         str(value.get("canonical_path", ""))
     ):
-        errors.append("canonical_path must be a canonical absolute local drive path")
+        errors.append("canonical_path must be a canonical absolute local path")
     if schema_version == "pdx_local_file_record_v1" and not _safe_relative_path(
         str(value.get("relative_path", ""))
     ):

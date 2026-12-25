@@ -147,7 +147,7 @@ class ControlledSnapshot:
         spool_file_index: str,
         spool_mtime_ns: int,
         source_sha256: str,
-        kernel32: ctypes.WinDLL,
+        kernel32: ctypes.WinDLL | None,
         handle: int,
     ) -> None:
         self.relative_path = relative_path
@@ -196,6 +196,12 @@ class ControlledSnapshot:
             raise ContractError("snapshot read exceeds projection budget")
         if self._handle is None:
             raise ContractError("controlled snapshot is closed")
+        if os.name != "nt":
+            from .posix_fs import read_fd, spool_intact
+
+            spool_intact(self)
+            yield from read_fd(self._handle, offset, limit, chunk_size)
+            return
         info = _handle_info(self._kernel32, self._handle)
         identity = f"{info.nFileIndexHigh}:{info.nFileIndexLow}"
         if (
@@ -224,7 +230,9 @@ class ControlledSnapshot:
         self._closed = True
         handle = self._handle
         self._handle = None
-        if handle:
+        if handle and os.name != "nt":
+            os.close(handle)
+        elif handle:
             self._kernel32.CloseHandle(handle)
         _discard_spool(self.spool_path)
 
@@ -264,7 +272,10 @@ def prepare_text_route(
 
 def final_extension(relative_path: str) -> str:
     """Final extension using the same trailing-dot and trailing-space rule as 011."""
-    name = _strip_tail(relative_path.replace("/", "\\").rsplit("\\", 1)[-1])
+    if os.name != "nt":
+        name = relative_path.rsplit("/", 1)[-1]
+    else:
+        name = _strip_tail(relative_path.replace("/", "\\").rsplit("\\", 1)[-1])
     dot = name.rfind(".")
     if dot <= 0:
         return ""
@@ -307,7 +318,12 @@ def _load_root(conn: sqlite3.Connection, source_root_id: str) -> dict[str, objec
         raise ContractError("source root is disabled")
     stored = str(row["canonical_path"])
     validate_source_root_path(stored)
-    canonical, volume_serial, file_index = _root_authority(stored)
+    if os.name != "nt":
+        from .posix_fs import root_authority
+
+        canonical, volume_serial, file_index = root_authority(stored)
+    else:
+        canonical, volume_serial, file_index = _root_authority(stored)
     config = json.loads(row["config_json"])
     relaxed = frozenset(str(item) for item in config.get("denylist_relaxed_rule_ids", []))
     _reject_unrelaxable(relaxed)
@@ -365,14 +381,19 @@ def _prepare(
     lexical_rule = _unrelaxed_rule(components, policy)
     if lexical_rule is not None:
         return _deny(conn, workspace_id, source_root_id, lexical_rule, policy), None
-    expanded, expand_failure = _expand(root_path, components, root_volume)
+    if os.name != "nt":
+        from .posix_fs import expand as posix_expand
+
+        expanded, expand_failure = posix_expand(root_path, components)
+    else:
+        expanded, expand_failure = _expand(root_path, components, root_volume)
     if expand_failure is not None:
         return _deny(conn, workspace_id, source_root_id, expand_failure, policy), None
     assert expanded is not None
     expanded_rule = _unrelaxed_rule(expanded, policy)
     if expanded_rule is not None:
         return _deny(conn, workspace_id, source_root_id, expanded_rule, policy), None
-    relative = "\\".join(expanded)
+    relative = ("/" if os.name != "nt" else "\\").join(expanded)
     extension = final_extension(relative)
     if extension == "csv":
         return TextRouteResult("kernel", "kernel", "prodocux", None, None, None, relative, None), None
@@ -388,6 +409,10 @@ def _prepare(
 def _normalization_failure(value: str) -> str | None:
     if not value or "\x00" in value:
         return "path_normalization_failed"
+    if os.name != "nt":
+        if value.startswith("/"):
+            return "path_normalization_failed"
+        return None
     slashed = value.replace("/", "\\")
     if slashed.startswith("\\\\?\\") or slashed.startswith("\\\\.\\"):
         return "device_path"
@@ -403,6 +428,11 @@ def _normalization_failure(value: str) -> str | None:
 
 
 def _components(value: str) -> tuple[str | None, list[str]]:
+    if os.name != "nt":
+        parts = value.split("/")
+        if not parts or any(part in {"", ".", ".."} for part in parts):
+            return "path_normalization_failed", []
+        return None, parts
     parts = [_strip_tail(part) for part in value.replace("/", "\\").split("\\")]
     if not parts or any(part in {"", ".", ".."} for part in parts):
         return "path_normalization_failed", []
@@ -519,6 +549,10 @@ def _deny(
 
 
 def _spool_text(path: Path, relative_path: str, root: Path) -> ControlledSnapshot:
+    if os.name != "nt":
+        from .posix_fs import spool_text
+
+        return spool_text(path, relative_path, root)
     kernel32 = _kernel32()
     handle = _open_read(kernel32, str(path), reparse=True)
     spool_path: str | None = None
@@ -754,6 +788,11 @@ def _hash_handle(kernel32: ctypes.WinDLL, handle: int) -> tuple[str, int]:
 
 
 def _discard_spool(path: str) -> None:
+    if os.name != "nt":
+        from .posix_fs import discard_spool
+
+        discard_spool(path)
+        return
     try:
         os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
         ctypes.windll.kernel32.SetFileAttributesW(path, 0x80)

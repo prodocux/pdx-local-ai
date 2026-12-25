@@ -81,7 +81,8 @@ def inventory(catalog, root_id):
     root = Path(row[0])
     result = {}
     for path in catalog._enumerate(root, extensions=MEDIA):
-        relative = str(path.relative_to(root)).replace("/", "\\")
+        from .validation import catalog_relative_path
+        relative = catalog_relative_path(path, root)
         _, _, fingerprint = catalog._read_stable(root, path)
         result[relative] = fingerprint
     return result

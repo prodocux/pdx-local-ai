@@ -3152,7 +3152,7 @@ PYTHON PACKAGES
    limitations under the License.
 
 ------------------------------------------------------
-13. prodocux  0.3.0rc13
+13. prodocux  0.3.0rc14
    License     : Apache-2.0
    Homepage    : https://github.com/prodocux/prodocux
 

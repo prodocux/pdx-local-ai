@@ -155,9 +155,6 @@ JOIN file_record f ON f.file_record_id=af.file_record_id
 JOIN source_version sv ON sv.source_version_id=cp.source_version_id
 WHERE text_continuation_block_fts MATCH ?
   AND length(b.text) > 0
-  AND NOT EXISTS (
-    SELECT 1 FROM text_continuation_fts_drift d WHERE d.block_instance_id=b.block_instance_id
-  )
   AND r.line_start = CAST(json_extract(art.recomputed_records, '$[' || b.block_ordinal || '].locator.line_start') AS INTEGER)
   AND r.line_end_exclusive = CAST(json_extract(art.recomputed_records, '$[' || b.block_ordinal || '].locator.line_end_exclusive') AS INTEGER)
   AND r.source_codepoint_start = CAST(json_extract(art.recomputed_records, '$[' || b.block_ordinal || '].locator.code_point_start') AS INTEGER)
@@ -167,7 +164,24 @@ ORDER BY rank, b.block_instance_id
 LIMIT 1 OFFSET ?
 """
 
+# FTS5 cannot seek on its UNINDEXED block identifier. Check the whole
+# generation with one FTS scan instead of rescanning it for every block.
 _CORRUPT_POINTER_CHECK_SQL = _AUTHORIZED_FILES + """
+, continuation_fts_inventory AS MATERIALIZED (
+  SELECT bi.generation_id,
+         count(*) AS indexed_rows,
+         count(DISTINCT bi.block_instance_id) AS indexed_blocks,
+         count(*) FILTER (WHERE fts.text IS NOT bi.text) AS mismatches
+  FROM text_continuation_block_fts fts
+  CROSS JOIN text_continuation_block_instance bi
+  WHERE bi.block_instance_id = fts.block_instance_id
+    AND bi.generation_id IN (
+        SELECT cpg.generation_id
+        FROM text_current_published_generation cpg
+        JOIN authorized_files af ON af.current_source_version_id = cpg.source_version_id
+    )
+  GROUP BY bi.generation_id
+)
 SELECT cpg.generation_id
 FROM text_current_published_generation cpg
 JOIN authorized_files af ON af.current_source_version_id = cpg.source_version_id
@@ -176,6 +190,7 @@ LEFT JOIN text_range_generation g ON g.generation_id = cpg.generation_id
 LEFT JOIN text_range_generation_seal s ON s.generation_id = cpg.generation_id
 LEFT JOIN text_continuation_materialization_marker m ON m.generation_id = cpg.generation_id
 LEFT JOIN text_continuation_projection cp ON cp.generation_id = cpg.generation_id
+LEFT JOIN continuation_fts_inventory fi ON fi.generation_id = cpg.generation_id
 WHERE g.generation_id IS NULL
    OR g.terminal_reason IS NOT NULL
    OR s.generation_id IS NULL
@@ -198,6 +213,9 @@ WHERE g.generation_id IS NULL
    OR cp.source_version_id != cpg.source_version_id
    OR cp.source_sha256 != g.source_sha256
    OR cp.block_count != m.total_blocks
+   OR coalesce(fi.indexed_rows, 0) != m.total_blocks
+   OR coalesce(fi.indexed_blocks, 0) != m.total_blocks
+   OR coalesce(fi.mismatches, 0) != 0
    OR cp.final_manifest_digest != g.final_manifest_digest
    OR (
        SELECT count(*) FROM text_range_generation_member mem
@@ -287,7 +305,6 @@ WHERE g.generation_id IS NULL
        JOIN text_range_artifact art ON art.range_artifact_id = bi.range_artifact_id
        LEFT JOIN text_continuation_source_range sr ON sr.block_instance_id = bi.block_instance_id
        LEFT JOIN text_continuation_fts_binding bd ON bd.block_instance_id = bi.block_instance_id
-       LEFT JOIN text_continuation_block_fts fts ON fts.block_instance_id = bi.block_instance_id
        WHERE bi.generation_id = cpg.generation_id
          AND (
              bi.projection_id != m.projection_id
@@ -296,8 +313,6 @@ WHERE g.generation_id IS NULL
              OR bd.block_instance_id IS NULL
              OR bd.projection_id != m.projection_id
              OR bd.generation_id != cpg.generation_id
-             OR fts.block_instance_id IS NULL
-             OR fts.text != bi.text
              OR bi.text != json_extract(art.recomputed_records, '$[' || bi.block_ordinal || '].block_text')
              OR sr.line_start != CAST(json_extract(art.recomputed_records, '$[' || bi.block_ordinal || '].locator.line_start') AS INTEGER)
              OR sr.line_end_exclusive != CAST(json_extract(art.recomputed_records, '$[' || bi.block_ordinal || '].locator.line_end_exclusive') AS INTEGER)
@@ -325,11 +340,6 @@ WHERE g.generation_id IS NULL
                AND sr.source_codepoint_start = CAST(json_extract(j.value, '$.locator.code_point_start') AS INTEGER)
                AND sr.source_codepoint_end_exclusive = CAST(json_extract(j.value, '$.locator.code_point_end_exclusive') AS INTEGER)
          )
-   )
-   OR EXISTS (
-       SELECT 1 FROM text_continuation_fts_drift d
-       JOIN text_continuation_block_instance bi ON bi.block_instance_id = d.block_instance_id
-       WHERE bi.generation_id = cpg.generation_id
    )
 LIMIT 1
 """

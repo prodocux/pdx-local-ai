@@ -426,7 +426,7 @@ class PdxLocalAgentService:
         for row in rows:
             suffix = Path(str(row[0])).suffix.lower() or "(none)"
             counts[suffix] = counts.get(suffix, 0) + 1
-        from ..archive_host import qualification
+        from ..archive_host import host_worker_runtime, qualification
 
         row = self.catalog.conn.execute(
             "SELECT config_json FROM source_root WHERE source_root_id=?",
@@ -437,7 +437,11 @@ class PdxLocalAgentService:
         database = None
         if opted_in:
             database = Path(self.catalog.database).with_name(source_root_id + ".archive.sqlite")
-        archive = qualification(enabled=opted_in, database=database)
+        archive = qualification(
+            enabled=opted_in,
+            database=database,
+            worker_runtime_root=host_worker_runtime(self.catalog),
+        )
         return {
             "indexed_suffix_counts": counts,
             "archive": archive,

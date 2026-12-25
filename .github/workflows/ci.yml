@@ -37,7 +37,7 @@ jobs:
       - name: Source tests (no package-dependent tests here)
         shell: pwsh
         run: |
-          python -m pytest tests/test_validation.py tests/test_public_delivery_ci.py tests/test_windows_runtime_terms.py -v --junitxml=unit-results.xml 2>&1 | Tee-Object unit-test-output.txt
+          python -m pytest tests/test_validation.py tests/test_public_delivery_ci.py tests/test_windows_runtime_terms.py tests/test_license_delivery.py -v --junitxml=unit-results.xml 2>&1 | Tee-Object unit-test-output.txt
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
